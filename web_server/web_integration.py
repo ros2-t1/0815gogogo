@@ -41,11 +41,20 @@ class WebROSABridge(Node):
         # ROSA로 GUI 명령어 발송
         self.gui_command_publisher = self.create_publisher(String, '/rosa/gui_command', 10)
         
-        # ROSA로 확인 응답 발송
-        self.confirmation_publisher = self.create_publisher(String, '/rosa/gui_confirmation', 10)
+        # ROSA로 확인 응답 발송 (GUI Example과 동일한 토픽 사용)
+        self.confirmation_publisher = self.create_publisher(String, '/rosa/delivery_confirmation_response', 10)
+        
+        # 웹에서 온 수령확인 응답을 ROSA 내부 시스템으로 전달하는 Publisher
+        self.web_confirmation_publisher = self.create_publisher(String, '/rosa/confirmation_response', 10)
         
         # 웹 주문을 customer_order 토픽으로 발행하기 위한 Publisher 추가
         self.customer_order_publisher = self.create_publisher(String, '/rosa/customer_order', 10)
+        
+        # 배달 목적지를 기반으로 고객 매핑 (고객 구분은 방으로)
+        self.room_to_customer = {
+            "왼쪽방": "soonja",
+            "오른쪽방": "bokja"
+        }
         
         # 통계 및 상태 관리
         self.bridge_stats = {
@@ -56,7 +65,13 @@ class WebROSABridge(Node):
             'connected_clients': 0
         }
         
+        # ROSA user_id 매핑 저장 (order_id별로)
+        self.order_user_mapping = {}
+        
         self.get_logger().info("🌉 웹-ROSA 브리지 초기화 완료")
+        
+        # 디버깅: 구독 확인용 타이머
+        self.create_timer(10.0, self.debug_subscription_status)
         
     def handle_customer_order(self, msg: String):
         """웹에서 온 고객 주문을 ROSA 시스템으로 전달"""
@@ -71,6 +86,9 @@ class WebROSABridge(Node):
             if not all([customer_id, item_name, room_name]):
                 self.get_logger().error(f"❌ 주문 데이터 불완전: {order_data}")
                 return
+            
+            # 모든 웹 주문은 ROSA에서 user123으로 통일 처리
+            # 고객 구분은 배송 목적지(방)로 구분됨
                 
             # ROSA 명령어 형식으로 변환 (기존 CommandParser와 호환)
             rosa_command = f"{item_name} {room_name}"
@@ -101,15 +119,10 @@ class WebROSABridge(Node):
                 self.get_logger().error(f"❌ 응답 데이터 불완전: {response_data}")
                 return
                 
-            # ROSA 확인 시스템으로 전달
+            # ROSA 확인 시스템으로 전달 (GUI Example과 동일한 형식)
+            # 형식: "업무ID|사용자ID|YES/NO"
             confirmation_msg = String()
-            confirmation_msg.data = json.dumps({
-                'order_id': order_id,
-                'customer_id': customer_id,
-                'response': response,
-                'timestamp': time.time(),
-                'source': 'web_interface'
-            })
+            confirmation_msg.data = f"{order_id}|{customer_id}|{response}"
             self.confirmation_publisher.publish(confirmation_msg)
             
             # 통계 업데이트
@@ -124,27 +137,54 @@ class WebROSABridge(Node):
     def handle_delivery_notification(self, msg: String):
         """ROSA에서 온 배송 완료 알림을 웹 클라이언트로 전달"""
         try:
-            # 알림 데이터 파싱
-            notification_data = json.loads(msg.data)
-            target_customer = notification_data.get('customer_id')
+            self.get_logger().info(f"🔔 Web Integration 알림 수신: {msg.data}")
             
-            if not target_customer:
-                self.get_logger().error(f"❌ 알림 데이터 불완전: {notification_data}")
+            # 파이프 구분자 형식으로 알림 데이터 파싱
+            # 형식: "업무ID|사용자ID|로봇명|목적지|물품명|주문시간|배달완료시간"
+            parts = msg.data.split('|')
+            if len(parts) < 7:
+                self.get_logger().error(f"❌ 알림 데이터 형식 오류: {msg.data} (부분 수: {len(parts)})")
                 return
-                
-            # WebSocket을 통해 특정 고객에게만 알림 전송
+            
+            order_id, user_id, robot_name, destination, item, order_time, delivery_time = parts[:7]
+            
+            # 배달 목적지를 기반으로 고객 매핑 (사용자-방 고정 매핑)
+            target_customer = self.room_to_customer.get(destination)
+            if not target_customer:
+                self.get_logger().warning(f"⚠️ 알 수 없는 목적지: {destination} - 알림 전송 생략")
+                return
+            
+            # order_id 저장 (확인 응답 검증용)
+            self.order_user_mapping[order_id] = user_id  # 실제로는 모두 user123이지만 일관성 유지
+            
+            # JSON 형태로 변환하여 웹 클라이언트에 전송
+            notification_data = {
+                'order_id': order_id,
+                'customer_id': target_customer,  # 목적지 기반으로 고객 결정
+                'user_id': user_id,  # 원본 ROSA user_id 보존
+                'robot_name': robot_name,
+                'destination': destination,
+                'item': item,
+                'order_time': float(order_time) if order_time.replace('.', '').isdigit() else 0,
+                'delivery_time': float(delivery_time) if delivery_time.replace('.', '').isdigit() else 0,
+                'message': f'{item} 배송이 완료되었습니다.',
+                'timestamp': datetime.now().isoformat()
+            }
+            
+            # WebSocket을 통해 알림 전송 (전체 브로드캐스트로 변경)
             if self.socketio:
-                self.socketio.emit('delivery_notification', notification_data, room=target_customer)
+                self.socketio.emit('delivery_notification', notification_data)
                 
                 # 통계 업데이트
                 self.bridge_stats['notifications_delivered'] += 1
                 
-                self.get_logger().info(f"🔔 ROSA → 웹: {target_customer} | {notification_data.get('item', 'Unknown')} 배송완료")
+                self.get_logger().info(f"🔔 ROSA → 웹: {destination} 배송완료 → {target_customer}에게 알림 전송")
             else:
                 self.get_logger().warning("⚠️ WebSocket 연결 없음 - 알림 전송 실패")
                 
         except Exception as e:
             self.get_logger().error(f"❌ 알림 처리 오류: {e}")
+            self.get_logger().error(f"❌ 원본 메시지: {msg.data}")
             
     def get_bridge_stats(self) -> Dict[str, Any]:
         """브리지 통계 반환"""
@@ -160,6 +200,10 @@ class WebROSABridge(Node):
     def update_connected_clients(self, count: int):
         """연결된 클라이언트 수 업데이트"""
         self.bridge_stats['connected_clients'] = count
+    
+    def debug_subscription_status(self):
+        """구독 상태 디버깅용 타이머 콜백"""
+        self.get_logger().info(f"🔍 Web Integration 상태 체크: 노드명={self.get_name()}, 클라이언트 수={self.bridge_stats['connected_clients']}")
 
 def create_web_integration_bridge(socketio=None) -> Optional[WebROSABridge]:
     """웹 통합 브리지 생성 (ROS2 환경에서만)"""

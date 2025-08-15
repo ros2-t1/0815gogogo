@@ -498,7 +498,20 @@ class AdminGUI(Node):
 
     def robot_position_callback(self, msg: String):
         try:
-            self.update_robot_position(*msg.data.split('|'))
+            parts = msg.data.split('|')
+            if len(parts) >= 2:
+                robot_name, new_location = parts[0], parts[1]
+                self.update_robot_position(robot_name, new_location)
+                
+                # 배터리 정보도 포함된 경우 업데이트
+                if len(parts) >= 3:
+                    try:
+                        battery_level = float(parts[2])
+                        if robot_name in self.robot_states:
+                            self.robot_states[robot_name]['battery'] = battery_level
+                            self.update_robot_status_display(robot_name)
+                    except ValueError:
+                        pass  # 배터리 정보 파싱 실패 시 무시
         except Exception as e:
             self.get_logger().error(f"❌ 로봇 위치 업데이트 오류: {e}")
 

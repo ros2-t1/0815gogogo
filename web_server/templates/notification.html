@@ -170,7 +170,8 @@
         
         // 연결 상태 관리
         socket.on('connect', function() {
-            console.log('WebSocket 연결 성공');
+            console.log('✅ WebSocket 연결 성공');
+            console.log('🔗 고객 ID:', '{{ customer_id }}');
             updateConnectionStatus('connected', '연결됨', '실시간 알림을 받을 수 있습니다');
             connectionRetryCount = 0;
         });
@@ -196,9 +197,32 @@
         
         // 배송 알림 수신
         socket.on('delivery_notification', function(data) {
-            console.log('배송 알림 수신:', data);
+            console.log('🔔 배송 알림 수신:', data);
+            console.log('📦 물품:', data.item);
+            console.log('📍 목적지:', data.destination);
+            console.log('👤 고객:', data.customer_id);
+            console.log('🆔 주문 ID:', data.order_id);
+            
+            // 테스트 알림 필터링 (실제 ROSA 알림만 처리)
+            if (data.order_id.includes('TEST') || data.order_id.includes('AUTO_TEST')) {
+                console.log('⚠️ 테스트 알림 무시:', data.order_id);
+                return;
+            }
+            
+            // 현재 로그인한 고객 확인 (필터링)
+            const currentCustomer = '{{ customer_id }}';
+            if (data.customer_id && currentCustomer && data.customer_id !== currentCustomer) {
+                console.log('⚠️ 다른 고객의 알림 - 무시:', data.customer_id, '!=', currentCustomer);
+                return;
+            }
+            
             currentNotification = data;
             showDeliveryConfirmation(data);
+            
+            // 알림 음성 또는 진동 (모바일에서)
+            if ('vibrate' in navigator) {
+                navigator.vibrate([200, 100, 200]);
+            }
         });
         
         // 시스템 상태 수신

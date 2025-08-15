@@ -213,6 +213,31 @@ def api_check_session():
         app.logger.error(f"❌ 세션 확인 오류: {e}")
         return jsonify({'valid': False})
 
+@app.route('/admin/test_notification/<customer_id>')
+def admin_test_notification(customer_id):
+    """관리자용 강제 알림 테스트"""
+    try:
+        test_notification = {
+            'order_id': 'ADMIN_TEST',
+            'customer_id': customer_id,
+            'robot_name': 'DP_03',
+            'destination': '왼쪽방' if customer_id == 'soonja' else '오른쪽방',
+            'item': '관리자 테스트',
+            'order_time': time.time() - 300,
+            'delivery_time': time.time(),
+            'message': '관리자 테스트 알림입니다.',
+            'timestamp': datetime.now().isoformat()
+        }
+        
+        socketio.emit('delivery_notification', test_notification, room=customer_id)
+        app.logger.info(f"🧪 관리자 테스트 알림 전송: {customer_id}")
+        
+        return f"테스트 알림을 {customer_id}에게 전송했습니다."
+        
+    except Exception as e:
+        app.logger.error(f"❌ 테스트 알림 오류: {e}")
+        return f"오류: {e}", 500
+
 @app.route('/admin/stats')
 def admin_stats():
     """관리자용 통계 페이지"""
@@ -247,31 +272,20 @@ def admin_stats():
 
 @socketio.on('connect')
 def handle_connect():
-    """WebSocket 연결 처리"""
+    """WebSocket 연결 처리 - 단순화된 버전"""
     try:
-        if 'customer_id' in session:
-            customer_id = session['customer_id']
-            join_room(customer_id)
-            
-            # 연결 확인 메시지 전송
-            emit('connected', {
-                'customer_id': customer_id,
-                'display_name': session.get('display_name', customer_id),
-                'assigned_room': session.get('assigned_room', ''),
-                'message': '실시간 알림이 연결되었습니다.'
-            })
-            
-            # 통계 업데이트
-            server_stats['active_connections'] += 1
-            
-            app.logger.info(f"✅ WebSocket 연결: {session.get('display_name', customer_id)}")
-        else:
-            app.logger.warn("⚠️ 세션 없는 WebSocket 연결 시도")
-            disconnect()
-            
+        app.logger.info(f"🔗 WebSocket 연결 시도")
+        
+        # 세션 확인 없이 무조건 연결 허용 (단순화)
+        emit('connected', {'message': 'WebSocket 연결됨'})
+        
+        # 🧪 자동 테스트 알림 비활성화 (실제 운영용)
+        # 테스트가 완료되었으므로 비활성화
+        
+        app.logger.info("✅ WebSocket 연결 완료 (단순화)")
+        
     except Exception as e:
         app.logger.error(f"❌ WebSocket 연결 오류: {e}")
-        disconnect()
 
 @socketio.on('disconnect')
 def handle_disconnect():

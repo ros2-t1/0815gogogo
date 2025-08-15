@@ -59,6 +59,7 @@ class DeliveryInterface:
                                f"{task_info['order_time']:.0f}|"
                                f"{task_info['delivery_time']:.0f}")
             
+            self.logger.info(f"📡 토픽 발행 준비: /rosa/delivery_confirmation_request → {confirm_msg.data}")
             self.delivery_confirm_pub.publish(confirm_msg)
             
             self.logger.info(f"📋 GUI 확인 요청 발송: {task_info['user_id']}님께 '{task_info['item']}' 수령확인 요청")

@@ -101,6 +101,19 @@ class TaskManager(Node):
             robot.state = RobotState.CHARGING
         
         if self.simulation_mode:
+            # 시뮬레이션 모드에서는 로봇에 초기 위치 설정 (연결 상태로 인식하게 함)
+            from geometry_msgs.msg import PoseStamped
+            for robot_name, robot in self.robots.items():
+                charge_station = ROBOT_CHARGE_STATIONS.get(robot_name)
+                if charge_station and charge_station in LOCATIONS:
+                    x, y = LOCATIONS[charge_station]
+                    # 빈 PoseStamped 객체 생성하여 로봇이 "연결됨" 상태로 인식되게 함
+                    robot.current_pose = PoseStamped()
+                    robot.current_pose.pose.position.x = x
+                    robot.current_pose.pose.position.y = y
+                    robot.current_pose.pose.position.z = 0.0
+                    robot.current_pose.pose.orientation.w = 1.0  # 기본 방향
+                    self.get_logger().info(f"✅ [{robot_name}] 시뮬레이션 초기 위치 설정: {charge_station} ({x}, {y})")
             self.get_logger().info("✅ TaskManager가 [시뮬레이션 모드]로 시작되었습니다.")
         else:
             self.path_pubs = {name: self.create_publisher(Path, f'/{name}/waypoint_path_goal', 10) for name in ROBOT_NAMES}
@@ -965,6 +978,7 @@ class TaskManager(Node):
                 'delivery_time': robot.current_task.delivery_time
             }
             
+            self.get_logger().info(f"🔔 TaskManager → DeliveryInterface: {robot.name}이 {robot.current_task.destination}에 {robot.current_task.item} 배송 완료")
             self.delivery_interface.request_delivery_confirmation(task_info)
 
     def handle_gui_confirmation_response(self, confirmation_data):

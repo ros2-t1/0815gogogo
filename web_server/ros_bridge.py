@@ -51,17 +51,35 @@ class WebROSABridge:
         try:
             self.integration_bridge = create_web_integration_bridge(self.socketio)
             if self.integration_bridge:
-                # ROS2 스핀을 별도 스레드에서 실행
+                # ROS2 스핀을 별도 스레드에서 실행 (개선된 버전)
                 def ros_spin():
                     try:
                         import rclpy
-                        rclpy.spin(self.integration_bridge)
+                        from rclpy.executors import SingleThreadedExecutor
+                        
+                        print("🔄 ROS2 스핀 스레드 시작...")
+                        executor = SingleThreadedExecutor()
+                        executor.add_node(self.integration_bridge)
+                        
+                        try:
+                            executor.spin()
+                        except KeyboardInterrupt:
+                            pass
+                        finally:
+                            executor.shutdown()
+                            print("🔄 ROS2 스핀 스레드 종료")
+                            
                     except Exception as e:
                         print(f"❌ ROS2 스핀 오류: {e}")
                         self.connection_status = "error"
                 
                 ros_thread = threading.Thread(target=ros_spin, daemon=True)
                 ros_thread.start()
+                
+                # 스핀 시작 대기
+                import time
+                time.sleep(1)
+                print("✅ ROS2 스핀 스레드 실행 중")
                 
                 self.connection_status = "connected"
                 print("✅ ROSA 시스템 연결 성공")
@@ -181,7 +199,7 @@ class WebROSABridge:
         
         Args:
             order_id: 주문 ID
-            customer_id: 고객 ID  
+            customer_id: 고객 ID (웹 시스템용)
             response: 응답 (YES/NO)
             
         Returns:
@@ -189,21 +207,27 @@ class WebROSABridge:
         """
         try:
             if self.integration_bridge and self.connection_status == "connected":
-                # 실제 ROSA 시스템으로 응답 전송
-                import json
+                # 모든 웹 주문은 ROSA에서 user123으로 처리되므로 고정값 사용
+                # 실제 고객 구분은 배송 목적지(방)로 이미 처리됨
+                rosa_user_id = "user123"
+                
+                print(f"🔄 확인 응답 전송: {customer_id} ({order_id}) → ROSA user_id: {rosa_user_id}")
+                
+                # GUI Example과 동일한 형식으로 직접 전송
+                # 형식: "업무ID|사용자ID|YES/NO"
                 from std_msgs.msg import String
                 
-                response_data = {
-                    'order_id': order_id,
-                    'customer_id': customer_id,
-                    'response': response,
-                    'timestamp': time.time(),
-                    'source': 'web_interface'
-                }
+                confirmation_msg = String()
+                confirmation_msg.data = f"{order_id}|{rosa_user_id}|{response}"
                 
-                response_msg = String()
-                response_msg.data = json.dumps(response_data)
-                self.integration_bridge.confirmation_response_subscription.callback(response_msg)
+                # /rosa/delivery_confirmation_response 토픽으로 직접 발행 (GUI Example과 동일)
+                self.integration_bridge.confirmation_publisher.publish(confirmation_msg)
+                
+                print(f"📨 ROSA 확인 응답 전송: {confirmation_msg.data}")
+                
+                # 사용된 매핑 정리 (불필요하지만 정리)
+                if order_id in self.integration_bridge.order_user_mapping:
+                    del self.integration_bridge.order_user_mapping[order_id]
                 
             else:
                 # Mock 모드
