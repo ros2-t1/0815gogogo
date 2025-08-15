@@ -45,6 +45,8 @@ class RobotInfo:
         self.last_activity_time = time.time()
         self.reservation_start_time = None
         self.arm_response_start = None  # 로봇팔 응답 대기 시작 시간
+        # 🛡️ 중복 예약 요청 방지 플래그
+        self.reservation_in_progress = False
         self.pickup_gui_active = False  # 픽업 확인 GUI 활성 상태
         self.pickup_gui_root = None     # GUI 창 참조
         # ▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼
@@ -709,12 +711,20 @@ class TaskManager(Node):
                 continue
                 
             if robot.state == RobotState.AWAITING_PICKUP_RESERVATION:
-                self.request_location_update(robot, robot.current_task.pickup_location, 'reserved', self.pickup_reservation_callback)
+                # 🛡️ 중복 예약 요청 방지
+                if not robot.reservation_in_progress:
+                    robot.reservation_in_progress = True
+                    self.request_location_update(robot, robot.current_task.pickup_location, 'reserved', self.pickup_reservation_callback)
             elif robot.state == RobotState.WAITING_AT_PICKUP_QUEUE:
                 # 픽업대기장소에서 대기 중인 로봇 - 픽업대 예약 재시도
-                self.request_location_update(robot, robot.current_task.pickup_location, 'reserved', self.pickup_queue_reservation_callback)
+                if not robot.reservation_in_progress:
+                    robot.reservation_in_progress = True
+                    self.request_location_update(robot, robot.current_task.pickup_location, 'reserved', self.pickup_queue_reservation_callback)
             elif robot.state == RobotState.AWAITING_DEST_RESERVATION:
-                self.request_location_update(robot, robot.current_task.destination, 'reserved', self.dest_reservation_callback)
+                # 🛡️ 중복 예약 요청 방지
+                if not robot.reservation_in_progress:
+                    robot.reservation_in_progress = True
+                    self.request_location_update(robot, robot.current_task.destination, 'reserved', self.dest_reservation_callback)
 
             # ✅ 실제 작업 중인 상태에서만 타임아웃 체크 (1분)
             # 이동 중이거나 배달 중인데 오래 멈춰있는 경우만 체크
@@ -782,6 +792,9 @@ class TaskManager(Node):
 
     # === 예약 콜백 ===
     def pickup_reservation_callback(self, robot: RobotInfo, future):
+        # 🛡️ 예약 진행 플래그 리셋
+        robot.reservation_in_progress = False
+        
         if future.result().success:
             robot.reservation_failure_logged = False
             self.change_robot_state(robot, RobotState.MOVING_TO_PICKUP, "픽업대로 이동 시작")
@@ -800,6 +813,9 @@ class TaskManager(Node):
 
     def pickup_queue_reservation_callback(self, robot: RobotInfo, future):
         """픽업대기장소에서 대기 중인 로봇의 픽업대 예약 콜백"""
+        # 🛡️ 예약 진행 플래그 리셋
+        robot.reservation_in_progress = False
+        
         if future.result().success:
             # 픽업대 예약 성공 - 픽업대를 예약중으로 설정하고 픽업대기장소 해제
             self.request_location_update(robot, robot.current_task.pickup_location, 'reserved', lambda r, f: None)  # 픽업대 예약중으로 설정
@@ -808,22 +824,34 @@ class TaskManager(Node):
             # 10초 후 픽업대로 이동 시작
             self.publish_status_log(robot.name, "INFO", f"✅ 픽업대 예약 성공! 10초 후 픽업대로 이동합니다.")
             
-            # 10초 타이머 설정
-            timer = self.create_timer(10.0, lambda: self.start_pickup_movement(robot))
-            # 타이머를 한 번만 실행하도록 설정
-            timer.timer_period_ns = 0
+            # 10초 타이머 설정 (one-shot)
+            def timer_callback():
+                self.start_pickup_movement(robot)
+                timer.cancel()  # 타이머 실행 후 즉시 취소
+            
+            timer = self.create_timer(3.0, timer_callback)
         else:
             # 아직 픽업대가 busy - 계속 대기
             self.publish_status_log(robot.name, "WAITING", "픽업대기장소에서 계속 대기")
 
     def start_pickup_movement(self, robot: RobotInfo):
         """10초 대기 후 픽업대로 이동 시작"""
+        # 🛡️ 타이머 실행 시점에 로봇 상태가 변경되었을 수 있음 - 안전 체크
+        if robot.state != RobotState.WAITING_AT_PICKUP_QUEUE:
+            self.publish_status_log(robot.name, "INFO", f"🔄 타이머 실행 시 로봇 상태가 {robot.state.name}로 변경됨 - 픽업 이동 취소")
+            return
+            
         if robot.current_task and robot.current_task.pickup_location:
             self.change_robot_state(robot, RobotState.MOVING_TO_PICKUP, "픽업대기장소에서 픽업대로 이동 시작")
             self.navigate_robot(robot.name, robot.current_task.pickup_location)
             self.publish_status_log(robot.name, "INFO", f"🚀 픽업대기장소에서 {robot.current_task.pickup_location}로 이동을 시작합니다.")
+        else:
+            self.publish_status_log(robot.name, "WARNING", "픽업 정보가 없어 이동을 취소합니다.")
 
     def dest_reservation_callback(self, robot: RobotInfo, future):
+        # 🛡️ 예약 진행 플래그 리셋
+        robot.reservation_in_progress = False
+        
         if future.result().success:
             robot.reservation_failure_logged = False
             # 12. 로봇 상태를 [배달중]으로 바꾸고 로봇 이동
@@ -858,7 +886,12 @@ class TaskManager(Node):
                 
                 robot.reservation_failure_logged = True
             else:
-                self.publish_status_log(robot.name, "WAITING", f"{robot.current_task.destination} 예약 실패 - 현재 위치에서 대기")
+                # 🛡️ Null-safe: current_task가 None인 경우 처리
+                if robot.current_task and robot.current_task.destination:
+                    self.publish_status_log(robot.name, "WAITING", f"{robot.current_task.destination} 예약 실패 - 현재 위치에서 대기")
+                else:
+                    self.publish_status_log(robot.name, "WAITING", "작업이 취소되었습니다 - 현재 위치에서 대기")
+                    robot.reservation_failure_logged = False  # 플래그 리셋
 
     # === 이동 및 작업 처리 ===
     def path_executor_result_callback(self, msg: String):
