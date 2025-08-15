@@ -1,0 +1,69 @@
+# waypoints.yaml (단방향 고속도로 적용 최종 버전)
+
+# [상행선] 초록색 경로: 아래에서 위로 갈 때 사용 (위쪽 방향)
+highway_up:
+
+  - pose:
+      position: {x: 0.40, y: -0.36, z: 0.0} # 픽업대 근처
+      orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0} # 북쪽(위) 방향
+  - pose:
+      position: {x: 0.40, y: 0.06, z: 0.0} # 3번 충전소 교차로
+      orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0} # 북쪽(위) 방향
+  - pose:
+      position: {x: 0.40, y: 0.40, z: 0.0}   # 9번 충전소 교차로 (직진)
+      orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0} # 북쪽(위) 방향
+  - pose:
+      position: {x: 0.40, y: 0.55, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0} # 북쪽(위) 방향
+
+# [하행선] 파란색 경로: 위에서 아래로 갈 때 사용 (아래쪽 방향)
+highway_down:
+  - pose:
+      position: {x: 0.20, y: 0.55, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: 1.0, w: 0.0} # 남쪽(아래) 방향 (180도)
+  - pose:
+      position: {x: 0.20, y: 0.40, z: 0.0} # 9번 충전소 높이로 수직 이동
+      orientation: {x: 0.0, y: 0.0, z: 1.0, w: 0.0} # 남쪽(아래) 방향 (180도)
+  - pose:
+      position: {x: 0.20, y: 0.06, z: 0.0} # 3번 충전소 높이 (하행선 직진)
+      orientation: {x: 0.0, y: 0.0, z: 1.0, w: 0.0} # 남쪽(아래) 방향 (180도)
+  - pose:
+      position: {x: 0.20, y: -0.36, z: 0.0} # 픽업대 근처 (x축 가로 이동으로 합류)
+      orientation: {x: 0.0, y: 0.0, z: 1.0, w: 0.0} # 남쪽(아래) 방향 (180도)
+
+
+
+# 빨간색 점: 최종 목적지들 (경로의 끝점으로 사용)
+destinations:
+  - name: "왼쪽방"
+    pose:
+      position: {x: 0.0, y: 0.55, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}
+  - name: "오른쪽방"
+    pose:
+      position: {x: 0.35, y: 0.55, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}
+  - name: "픽업대"
+    pose:
+      position: {x: 0.25, y: -0.25, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}
+  - name: "픽업대기장소"
+    pose:
+      position: {x: -0.18, y: -0.35, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}
+  - name: "3번 충전소"
+    pose:
+      position: {x: -0.20, y: 0.06, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}
+  - name: "9번 충전소"
+    pose:
+      position: {x: -0.20, y: 0.40, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}
+  - name: "면회실"
+    pose:
+      position: {x: 0.50, y: 0.01, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}
+  - name: "출입구"
+    pose:
+      position: {x: 0.50, y: 0.21, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}

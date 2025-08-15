@@ -1,0 +1,54 @@
+<?xml version='1.0' ?>
+<launch>
+    <arg name="robot_name" default="DP_03"/>
+    <arg name="use_sim_time" default="False"/>
+    <arg name="motor_ratio" default="1.0"/>
+    <arg name="lidar_port" default="/dev/ttyUSB0"/>
+    <arg name="map_yaml_file" default="/home/addinedu/map_1753257471.yaml"/>
+    <arg name="params_file" default="$(find-pkg-share pinky_navigation)/params/0807_params.yaml"/>
+   
+    <group>
+        <push-ros-namespace namespace="$(var robot_name)"/>
+        
+        <!-- ==================== 하드웨어 Bringup ==================== -->
+       
+        <!-- 로봇 Description -->
+        <include file="$(find-pkg-share pinky_description)/launch/upload.launch.xml">
+            <arg name="use_sim_time" value="$(var use_sim_time)"/>
+        </include>
+
+        <!-- 라이다 드라이버 -->
+        <include file="$(find-pkg-share sllidar_ros2)/launch/sllidar_c1_launch.py">
+        </include>
+
+        <!-- Pinky 하드웨어 노드 -->
+        <node pkg="pinky_bringup" exec="pinky_bringup">
+            <param name="motor_ratio" value="$(var motor_ratio)"/>
+        </node>
+
+        <!-- Battery Publisher -->
+        <node pkg="pinky_bringup" exec="pinky_battery_publiser">
+        </node>
+        
+        <!-- ==================== AMCL Localization ==================== -->
+        <node pkg="nav2_amcl" exec="amcl" name="amcl" output="screen">
+            <param from="$(var params_file)"/>
+            <param name="use_sim_time" value="$(var use_sim_time)"/>
+            <param name="odom_frame_id" value="$(var robot_name)/odom"/>
+            <param name="base_frame_id" value="$(var robot_name)/base_link"/>
+            <param name="global_frame_id" value="map"/>
+            <param name="scan_topic" value="/$(var robot_name)/scan"/>
+            <remap from="map" to="/map"/>
+            <remap from="scan" to="scan"/>
+        </node>
+
+        <!-- AMCL Lifecycle Manager -->
+        <node pkg="nav2_lifecycle_manager" exec="lifecycle_manager" name="amcl_lifecycle_manager" output="screen">
+            <param name="use_sim_time" value="$(var use_sim_time)"/>
+            <param name="autostart" value="true"/>
+            <param name="node_names" value="['amcl']"/>
+        </node>
+        
+    </group>
+
+</launch>
