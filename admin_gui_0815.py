@@ -81,8 +81,8 @@ class AdminGUI(Node):
         super().__init__('admin_gui')
 
         # 맵 설정
-        self.map_file = "/home/addinedu/map_1753257471.pgm"
-        self.map_yaml = "/home/addinedu/map_1753257471.yaml"
+        self.map_file = "./map/map_1753257471.pgm"
+        self.map_yaml = "./map/map_1753257471.yaml"
         self.map_resolution = 0.05
         self.map_origin = [-0.683, -1.28, 0]
         

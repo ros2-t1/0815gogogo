@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>주문하기 - ROSA 요양원 서비스</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/nursing_home.css') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+</head>
+<body class="order-body">
+    <div class="order-container">
+        <!-- 헤더 -->
+        <div class="order-header">
+            <div class="user-info">
+                <div class="user-avatar">👤</div>
+                <div class="user-details">
+                    <h2 class="user-name">{{ display_name }}</h2>
+                    <p class="user-room">
+                        <span class="room-icon">🏠</span>
+                        {{ assigned_room }}
+                    </p>
+                </div>
+            </div>
+            <div class="service-title">
+                <h1>🛒 주문하기</h1>
+                <p>필요한 물품을 선택해주세요</p>
+            </div>
+        </div>
+        
+        <!-- 주문 메뉴 -->
+        <div class="order-main">
+            <div class="menu-section">
+                <h3 class="section-title">
+                    <span class="title-icon">🍽️</span>
+                    주문 가능한 물품
+                </h3>
+                
+                <div class="menu-grid">
+                    <!-- 도시락 -->
+                    <div class="menu-card" onclick="selectItem('도시락')">
+                        <div class="menu-icon">🍱</div>
+                        <div class="menu-info">
+                            <h4 class="menu-name">도시락</h4>
+                            <p class="menu-description">영양 균형 잡힌<br>따뜻한 식사</p>
+                            <div class="menu-time">⏱️ 약 5-8분 소요</div>
+                        </div>
+                        <div class="menu-action">
+                            <span class="action-text">주문하기</span>
+                            <span class="action-arrow">→</span>
+                        </div>
+                    </div>
+                    
+                    <!-- 물 -->
+                    <div class="menu-card" onclick="selectItem('물')">
+                        <div class="menu-icon">💧</div>
+                        <div class="menu-info">
+                            <h4 class="menu-name">물</h4>
+                            <p class="menu-description">시원하고 깨끗한<br>생수</p>
+                            <div class="menu-time">⏱️ 약 3-5분 소요</div>
+                        </div>
+                        <div class="menu-action">
+                            <span class="action-text">주문하기</span>
+                            <span class="action-arrow">→</span>
+                        </div>
+                    </div>
+                    
+                    <!-- 영양제 -->
+                    <div class="menu-card" onclick="selectItem('영양제')">
+                        <div class="menu-icon">💊</div>
+                        <div class="menu-info">
+                            <h4 class="menu-name">영양제</h4>
+                            <p class="menu-description">건강을 위한<br>영양 보충제</p>
+                            <div class="menu-time">⏱️ 약 3-5분 소요</div>
+                        </div>
+                        <div class="menu-action">
+                            <span class="action-text">주문하기</span>
+                            <span class="action-arrow">→</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 주문 상태 -->
+            <div id="order-status" class="order-status hidden">
+                <div class="status-icon">📦</div>
+                <div class="status-message">주문 처리 중...</div>
+            </div>
+        </div>
+        
+        <!-- 하단 네비게이션 -->
+        <div class="order-footer">
+            <div class="nav-buttons">
+                <button onclick="goToNotification()" class="nav-button notification-btn">
+                    <span class="nav-icon">🔔</span>
+                    <span class="nav-text">수령확인</span>
+                </button>
+                
+                <button onclick="showOrderHistory()" class="nav-button history-btn">
+                    <span class="nav-icon">📋</span>
+                    <span class="nav-text">주문내역</span>
+                </button>
+                
+                <button onclick="logout()" class="nav-button logout-btn">
+                    <span class="nav-icon">🚪</span>
+                    <span class="nav-text">로그아웃</span>
+                </button>
+            </div>
+            
+            <div class="footer-info">
+                <p class="robot-status">
+                    <span class="status-dot active"></span>
+                    ROSA 로봇 서비스 가능
+                </p>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 주문 확인 모달 -->
+    <div id="orderModal" class="modal hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="modalTitle">주문 확인</h3>
+                <button onclick="closeModal()" class="modal-close">×</button>
+            </div>
+            <div class="modal-body">
+                <div class="order-summary">
+                    <div class="summary-icon" id="summaryIcon">🍱</div>
+                    <div class="summary-info">
+                        <h4 id="summaryItem">도시락</h4>
+                        <p id="summaryDestination">{{ assigned_room }}으로 배송</p>
+                        <p class="summary-time">예상 배송 시간: <span id="estimatedTime">약 5-8분</span></p>
+                    </div>
+                </div>
+                <div class="order-note">
+                    <p>🤖 ROSA 로봇이 안전하게 배송해드립니다</p>
+                    <p>📱 배송 완료 시 수령확인 알림을 받으실 수 있습니다</p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button onclick="closeModal()" class="modal-button cancel-btn">취소</button>
+                <button onclick="confirmOrder()" class="modal-button confirm-btn">
+                    <span class="button-icon">✨</span>
+                    주문하기
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let selectedItem = null;
+        
+        // 물품 선택
+        function selectItem(itemName) {
+            console.log('🎯 selectItem 호출됨:', itemName);
+            selectedItem = itemName;
+            console.log('✅ selectedItem 설정됨:', selectedItem);
+            
+            // 모달 정보 업데이트
+            updateModalInfo(itemName);
+            
+            // 모달 표시
+            showModal();
+            
+            // 터치 피드백
+            const menuCards = document.querySelectorAll('.menu-card');
+            menuCards.forEach(card => {
+                if (card.onclick.toString().includes(itemName)) {
+                    card.style.transform = 'scale(0.95)';
+                    setTimeout(() => {
+                        card.style.transform = '';
+                    }, 150);
+                }
+            });
+        }
+        
+        // 모달 정보 업데이트
+        function updateModalInfo(itemName) {
+            const iconMap = {
+                '도시락': '🍱',
+                '물': '💧',
+                '영양제': '💊'
+            };
+            
+            const timeMap = {
+                '도시락': '약 5-8분',
+                '물': '약 3-5분',
+                '영양제': '약 3-5분'
+            };
+            
+            document.getElementById('summaryIcon').textContent = iconMap[itemName];
+            document.getElementById('summaryItem').textContent = itemName;
+            document.getElementById('estimatedTime').textContent = timeMap[itemName];
+        }
+        
+        // 모달 표시
+        function showModal() {
+            const modal = document.getElementById('orderModal');
+            modal.classList.remove('hidden');
+            
+            // 확인 버튼에 포커스
+            setTimeout(() => {
+                const confirmBtn = modal.querySelector('.confirm-btn');
+                confirmBtn.focus();
+            }, 100);
+        }
+        
+        // 모달 닫기
+        function closeModal() {
+            const modal = document.getElementById('orderModal');
+            modal.classList.add('hidden');
+            selectedItem = null;
+        }
+        
+        // 주문 확정
+        async function confirmOrder() {
+            console.log('🚀 confirmOrder 호출됨, selectedItem:', selectedItem);
+            if (!selectedItem) {
+                console.log('❌ selectedItem이 null이므로 주문 중단');
+                return;
+            }
+            
+            // selectedItem을 임시 변수에 저장 (closeModal에서 null로 설정되기 때문)
+            const itemToOrder = selectedItem;
+            
+            try {
+                // 모달 닫기
+                closeModal();
+                
+                // 주문 상태 표시
+                showOrderStatus(`${itemToOrder} 주문 중...`, 'loading');
+                
+                const orderData = { item_name: itemToOrder };
+                console.log('📤 전송할 데이터:', orderData);
+                
+                // 주문 API 호출
+                const response = await fetch('/api/place_order', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(orderData)
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    showOrderStatus(result.message, 'success');
+                    
+                    // 자동으로 수령확인 페이지 이동 제안
+                    setTimeout(() => {
+                        showSuccessAction();
+                    }, 2000);
+                } else {
+                    showOrderStatus(result.error || '주문에 실패했습니다.', 'error');
+                }
+                
+            } catch (error) {
+                console.error('주문 오류:', error);
+                showOrderStatus('네트워크 오류가 발생했습니다.', 'error');
+            }
+        }
+        
+        // 주문 상태 표시
+        function showOrderStatus(message, type) {
+            const statusDiv = document.getElementById('order-status');
+            const statusIcon = statusDiv.querySelector('.status-icon');
+            const statusMessage = statusDiv.querySelector('.status-message');
+            
+            // 아이콘 업데이트
+            const iconMap = {
+                'loading': '⏳',
+                'success': '✅',
+                'error': '❌'
+            };
+            
+            statusIcon.textContent = iconMap[type] || '📦';
+            statusMessage.textContent = message;
+            
+            // 스타일 업데이트
+            statusDiv.className = `order-status ${type}`;
+            statusDiv.classList.remove('hidden');
+            
+            // 에러인 경우 3초 후 자동 숨김
+            if (type === 'error') {
+                setTimeout(() => {
+                    statusDiv.classList.add('hidden');
+                }, 3000);
+            }
+        }
+        
+        // 성공 후 액션 표시
+        function showSuccessAction() {
+            const statusDiv = document.getElementById('order-status');
+            const statusMessage = statusDiv.querySelector('.status-message');
+            
+            statusMessage.innerHTML = `
+                주문이 접수되었습니다!<br>
+                <button onclick="goToNotification()" class="inline-action-btn">
+                    📱 수령확인 페이지로 이동
+                </button>
+            `;
+        }
+        
+        // 수령확인 페이지로 이동
+        function goToNotification() {
+            window.location.href = '/notification';
+        }
+        
+        // 주문내역 표시 (향후 구현)
+        function showOrderHistory() {
+            alert('주문내역 기능은 준비 중입니다.');
+        }
+        
+        // 로그아웃
+        async function logout() {
+            if (confirm('로그아웃하시겠습니까?')) {
+                try {
+                    const response = await fetch('/api/logout', {
+                        method: 'POST'
+                    });
+                    
+                    if (response.ok) {
+                        window.location.href = '/login';
+                    } else {
+                        alert('로그아웃 중 오류가 발생했습니다.');
+                    }
+                } catch (error) {
+                    console.error('로그아웃 오류:', error);
+                    window.location.href = '/login';
+                }
+            }
+        }
+        
+        // 세션 확인
+        async function checkSession() {
+            try {
+                const response = await fetch('/api/check_session');
+                const result = await response.json();
+                
+                if (!result.valid) {
+                    window.location.href = '/login';
+                }
+            } catch (error) {
+                console.error('세션 확인 오류:', error);
+            }
+        }
+        
+        // 모바일 터치 피드백
+        document.querySelectorAll('.menu-card, .nav-button, .modal-button').forEach(element => {
+            element.addEventListener('touchstart', function() {
+                this.style.transform = 'scale(0.95)';
+            });
+            
+            element.addEventListener('touchend', function() {
+                setTimeout(() => {
+                    this.style.transform = '';
+                }, 100);
+            });
+        });
+        
+        // ESC 키로 모달 닫기
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                closeModal();
+            }
+        });
+        
+        // 페이지 로딩시 세션 확인
+        window.addEventListener('load', function() {
+            checkSession();
+            
+            // 페이지 로딩 완료 표시
+            setTimeout(() => {
+                document.body.classList.add('loaded');
+            }, 100);
+        });
+        
+        // 주기적 세션 확인 (5분마다)
+        setInterval(checkSession, 5 * 60 * 1000);
+    </script>
+</body>
+</html>

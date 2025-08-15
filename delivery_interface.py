@@ -98,6 +98,34 @@ class DeliveryInterface:
                 
         except Exception as e:
             self.logger.error(f"❌ GUI 응답 처리 중 오류: {e}")
+    
+    def handle_web_confirmation(self, order_id: str, customer_id: str, result: bool):
+        """
+        웹 인터페이스에서 온 수령확인 응답을 처리
+        
+        Args:
+            order_id: 주문 ID
+            customer_id: 고객 ID
+            result: 수령 완료 여부 (True: 완료, False: 거부)
+        """
+        try:
+            response = "YES" if result else "NO"
+            
+            self.logger.info(f"🌐 웹 응답 수신: {customer_id}님이 업무 {order_id}에 대해 '{response}' 응답")
+            
+            # TaskManager로 응답 전달 (기존 GUI 응답과 동일한 형식)
+            if self.task_manager_callback:
+                confirmation_data = {
+                    'order_id': order_id,
+                    'user_id': customer_id,  # customer_id를 user_id로 매핑
+                    'response': response,
+                    'timestamp': time.time(),
+                    'source': 'web_interface'  # 출처 표시
+                }
+                self.task_manager_callback(confirmation_data)
+                
+        except Exception as e:
+            self.logger.error(f"❌ 웹 응답 처리 중 오류: {e}")
 
     def log_to_database(self, task_info, status):
         """

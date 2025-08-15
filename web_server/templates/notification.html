@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>수령확인 - ROSA 요양원 서비스</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/nursing_home.css') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+</head>
+<body class="notification-body">
+    <div class="notification-container">
+        <!-- 헤더 -->
+        <div class="notification-header">
+            <div class="user-info">
+                <div class="user-avatar">👤</div>
+                <div class="user-details">
+                    <h2 class="user-name">{{ display_name }}</h2>
+                    <p class="user-room">
+                        <span class="room-icon">🏠</span>
+                        {{ assigned_room }}
+                    </p>
+                </div>
+            </div>
+            <div class="service-title">
+                <h1>📦 배송 알림</h1>
+                <p>로봇 배송 상태를 확인하세요</p>
+            </div>
+        </div>
+        
+        <!-- 연결 상태 -->
+        <div class="connection-section">
+            <div id="connection-status" class="connection-status connecting">
+                <div class="status-indicator">
+                    <div class="status-dot"></div>
+                    <span id="status-text">연결 중...</span>
+                </div>
+                <div class="status-details">
+                    <span id="status-detail">실시간 알림 서비스에 연결하고 있습니다</span>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 알림 영역 -->
+        <div id="notification-area" class="notification-area">
+            <div class="waiting-state">
+                <div class="waiting-icon">🤖</div>
+                <h3 class="waiting-title">배송 대기 중</h3>
+                <p class="waiting-description">
+                    주문하신 물품이 배송되면<br>
+                    여기에 알림이 표시됩니다
+                </p>
+                <div class="waiting-tips">
+                    <div class="tip-item">
+                        <span class="tip-icon">📱</span>
+                        <span class="tip-text">실시간 알림 수신</span>
+                    </div>
+                    <div class="tip-item">
+                        <span class="tip-icon">🔔</span>
+                        <span class="tip-text">배송 완료 시 자동 알림</span>
+                    </div>
+                    <div class="tip-item">
+                        <span class="tip-icon">✅</span>
+                        <span class="tip-text">간편한 수령확인</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 하단 네비게이션 -->
+        <div class="notification-footer">
+            <div class="nav-buttons">
+                <button onclick="goToOrder()" class="nav-button order-btn">
+                    <span class="nav-icon">🛒</span>
+                    <span class="nav-text">주문하기</span>
+                </button>
+                
+                <button onclick="refreshConnection()" class="nav-button refresh-btn">
+                    <span class="nav-icon">🔄</span>
+                    <span class="nav-text">새로고침</span>
+                </button>
+                
+                <button onclick="logout()" class="nav-button logout-btn">
+                    <span class="nav-icon">🚪</span>
+                    <span class="nav-text">로그아웃</span>
+                </button>
+            </div>
+            
+            <div class="footer-info">
+                <p class="service-info">
+                    <span class="info-icon">🏥</span>
+                    ROSA 요양원 배송 서비스
+                </p>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 수령확인 모달 -->
+    <div id="confirmationModal" class="modal confirmation-modal hidden">
+        <div class="modal-overlay"></div>
+        <div class="modal-content">
+            <div class="modal-header delivery-header">
+                <div class="delivery-icon">🤖</div>
+                <h2>배송 완료!</h2>
+                <p>로봇이 물품을 배송했습니다</p>
+            </div>
+            
+            <div class="modal-body">
+                <div class="delivery-summary">
+                    <div class="summary-main">
+                        <div class="item-icon" id="deliveryItemIcon">🍱</div>
+                        <div class="item-info">
+                            <h3 id="deliveryItemName">도시락</h3>
+                            <p id="deliveryQuestion">물품을 받으셨나요?</p>
+                        </div>
+                    </div>
+                    
+                    <div class="delivery-details" id="deliveryDetails">
+                        <div class="detail-row">
+                            <span class="detail-label">주문번호:</span>
+                            <span class="detail-value" id="detailOrderId">-</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">배달지:</span>
+                            <span class="detail-value" id="detailDestination">-</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">로봇:</span>
+                            <span class="detail-value" id="detailRobot">-</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">배달시간:</span>
+                            <span class="detail-value" id="detailTime">-</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="confirmation-note">
+                    <p class="note-text">
+                        <span class="note-icon">💡</span>
+                        물품을 받으시면 "예"를, 받지 못하셨으면 "아니오"를 눌러주세요
+                    </p>
+                </div>
+            </div>
+            
+            <div class="modal-footer confirmation-footer">
+                <button id="confirmNo" class="confirmation-button no-button">
+                    <span class="button-icon">❌</span>
+                    <span class="button-text">아니오</span>
+                    <span class="button-sub">못 받았어요</span>
+                </button>
+                
+                <button id="confirmYes" class="confirmation-button yes-button">
+                    <span class="button-icon">✅</span>
+                    <span class="button-text">예</span>
+                    <span class="button-sub">받았어요</span>
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // WebSocket 연결
+        const socket = io();
+        let currentNotification = null;
+        let connectionRetryCount = 0;
+        const maxRetries = 5;
+        
+        // 연결 상태 관리
+        socket.on('connect', function() {
+            console.log('WebSocket 연결 성공');
+            updateConnectionStatus('connected', '연결됨', '실시간 알림을 받을 수 있습니다');
+            connectionRetryCount = 0;
+        });
+        
+        socket.on('disconnect', function() {
+            console.log('WebSocket 연결 끊어짐');
+            updateConnectionStatus('disconnected', '연결 끊김', '다시 연결을 시도하고 있습니다');
+            
+            // 자동 재연결 시도
+            if (connectionRetryCount < maxRetries) {
+                setTimeout(() => {
+                    connectionRetryCount++;
+                    updateConnectionStatus('connecting', '재연결 중...', `재연결 시도 중 (${connectionRetryCount}/${maxRetries})`);
+                    socket.connect();
+                }, 2000 * connectionRetryCount);
+            }
+        });
+        
+        socket.on('connect_error', function(error) {
+            console.error('WebSocket 연결 오류:', error);
+            updateConnectionStatus('error', '연결 오류', '네트워크 상태를 확인해주세요');
+        });
+        
+        // 배송 알림 수신
+        socket.on('delivery_notification', function(data) {
+            console.log('배송 알림 수신:', data);
+            currentNotification = data;
+            showDeliveryConfirmation(data);
+        });
+        
+        // 시스템 상태 수신
+        socket.on('system_status', function(data) {
+            console.log('시스템 상태:', data);
+            // 필요시 상태 표시 업데이트
+        });
+        
+        // 연결 상태 업데이트
+        function updateConnectionStatus(status, text, detail) {
+            const statusElement = document.getElementById('connection-status');
+            const statusText = document.getElementById('status-text');
+            const statusDetail = document.getElementById('status-detail');
+            
+            statusElement.className = `connection-status ${status}`;
+            statusText.textContent = text;
+            statusDetail.textContent = detail;
+        }
+        
+        // 배송 확인 모달 표시
+        function showDeliveryConfirmation(data) {
+            const modal = document.getElementById('confirmationModal');
+            
+            // 물품 정보 업데이트
+            const iconMap = {
+                '도시락': '🍱',
+                '물': '💧',
+                '영양제': '💊'
+            };
+            
+            document.getElementById('deliveryItemIcon').textContent = iconMap[data.item] || '📦';
+            document.getElementById('deliveryItemName').textContent = data.item;
+            document.getElementById('deliveryQuestion').textContent = `${data.item}을(를) 받으셨나요?`;
+            
+            // 상세 정보 업데이트
+            document.getElementById('detailOrderId').textContent = data.order_id;
+            document.getElementById('detailDestination').textContent = data.destination;
+            document.getElementById('detailRobot').textContent = data.robot_name;
+            
+            // 배달 시간 포맷팅
+            const deliveryTime = new Date(data.delivery_time * 1000);
+            document.getElementById('detailTime').textContent = deliveryTime.toLocaleString('ko-KR', {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            });
+            
+            // 모달 표시
+            modal.classList.remove('hidden');
+            
+            // 첫 번째 버튼에 포커스 (아니오 버튼)
+            setTimeout(() => {
+                document.getElementById('confirmNo').focus();
+            }, 300);
+            
+            // 대기 상태를 배송 알림 상태로 변경
+            showDeliveryNotification(data);
+        }
+        
+        // 배송 알림 상태 표시
+        function showDeliveryNotification(data) {
+            const notificationArea = document.getElementById('notification-area');
+            
+            notificationArea.innerHTML = `
+                <div class="delivery-notification">
+                    <div class="notification-header">
+                        <div class="notification-icon">🚚</div>
+                        <h3>배송 완료!</h3>
+                        <p>${data.item}이(가) ${data.destination}에 도착했습니다</p>
+                    </div>
+                    <div class="notification-details">
+                        <div class="detail-item">
+                            <span class="detail-icon">🤖</span>
+                            <span class="detail-text">${data.robot_name}이 배송했습니다</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-icon">⏰</span>
+                            <span class="detail-text">배송 소요시간: ${data.delivery_duration || 0}분</span>
+                        </div>
+                    </div>
+                    <div class="notification-action">
+                        <p class="action-text">수령확인을 위해 위의 팝업에서 응답해주세요</p>
+                    </div>
+                </div>
+            `;
+        }
+        
+        // 수령확인 응답 처리
+        document.getElementById('confirmYes').addEventListener('click', function() {
+            sendConfirmationResponse('YES');
+        });
+        
+        document.getElementById('confirmNo').addEventListener('click', function() {
+            sendConfirmationResponse('NO');
+        });
+        
+        // 수령확인 응답 전송
+        function sendConfirmationResponse(response) {
+            if (!currentNotification) return;
+            
+            try {
+                socket.emit('confirmation_response', {
+                    order_id: currentNotification.order_id,
+                    response: response
+                });
+                
+                // 모달 닫기
+                closeConfirmationModal();
+                
+                // 결과 표시
+                if (response === 'YES') {
+                    showConfirmationResult('수령 완료', '물품을 성공적으로 받으셨습니다', 'success');
+                } else {
+                    showConfirmationResult('수령 거부', '로봇이 대기 중입니다. 준비되시면 다시 확인해주세요', 'waiting');
+                }
+                
+                currentNotification = null;
+                
+            } catch (error) {
+                console.error('응답 전송 오류:', error);
+                alert('응답 전송에 실패했습니다. 다시 시도해주세요.');
+            }
+        }
+        
+        // 확인 결과 표시
+        function showConfirmationResult(title, message, type) {
+            const notificationArea = document.getElementById('notification-area');
+            
+            const iconMap = {
+                'success': '✅',
+                'waiting': '⏳',
+                'error': '❌'
+            };
+            
+            notificationArea.innerHTML = `
+                <div class="confirmation-result ${type}">
+                    <div class="result-icon">${iconMap[type]}</div>
+                    <h3 class="result-title">${title}</h3>
+                    <p class="result-message">${message}</p>
+                    <div class="result-actions">
+                        <button onclick="resetToWaiting()" class="result-button">
+                            <span class="button-icon">🔄</span>
+                            새 배송 대기
+                        </button>
+                    </div>
+                </div>
+            `;
+            
+            // 5초 후 자동으로 대기 상태로 복원 (성공인 경우)
+            if (type === 'success') {
+                setTimeout(() => {
+                    resetToWaiting();
+                }, 5000);
+            }
+        }
+        
+        // 대기 상태로 복원
+        function resetToWaiting() {
+            const notificationArea = document.getElementById('notification-area');
+            
+            notificationArea.innerHTML = `
+                <div class="waiting-state">
+                    <div class="waiting-icon">🤖</div>
+                    <h3 class="waiting-title">배송 대기 중</h3>
+                    <p class="waiting-description">
+                        주문하신 물품이 배송되면<br>
+                        여기에 알림이 표시됩니다
+                    </p>
+                    <div class="waiting-tips">
+                        <div class="tip-item">
+                            <span class="tip-icon">📱</span>
+                            <span class="tip-text">실시간 알림 수신</span>
+                        </div>
+                        <div class="tip-item">
+                            <span class="tip-icon">🔔</span>
+                            <span class="tip-text">배송 완료 시 자동 알림</span>
+                        </div>
+                        <div class="tip-item">
+                            <span class="tip-icon">✅</span>
+                            <span class="tip-text">간편한 수령확인</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+        
+        // 확인 모달 닫기
+        function closeConfirmationModal() {
+            const modal = document.getElementById('confirmationModal');
+            modal.classList.add('hidden');
+        }
+        
+        // 네비게이션 함수들
+        function goToOrder() {
+            window.location.href = '/order';
+        }
+        
+        function refreshConnection() {
+            updateConnectionStatus('connecting', '연결 중...', '실시간 알림 서비스에 연결하고 있습니다');
+            socket.disconnect();
+            socket.connect();
+        }
+        
+        async function logout() {
+            if (confirm('로그아웃하시겠습니까?')) {
+                try {
+                    const response = await fetch('/api/logout', { method: 'POST' });
+                    if (response.ok) {
+                        socket.disconnect();
+                        window.location.href = '/login';
+                    }
+                } catch (error) {
+                    console.error('로그아웃 오류:', error);
+                    window.location.href = '/login';
+                }
+            }
+        }
+        
+        // 세션 확인
+        async function checkSession() {
+            try {
+                const response = await fetch('/api/check_session');
+                const result = await response.json();
+                
+                if (!result.valid) {
+                    socket.disconnect();
+                    window.location.href = '/login';
+                }
+            } catch (error) {
+                console.error('세션 확인 오류:', error);
+            }
+        }
+        
+        // 키보드 단축키
+        document.addEventListener('keydown', function(e) {
+            if (currentNotification && !document.getElementById('confirmationModal').classList.contains('hidden')) {
+                if (e.key === 'y' || e.key === 'Y' || e.key === 'Enter') {
+                    sendConfirmationResponse('YES');
+                } else if (e.key === 'n' || e.key === 'N') {
+                    sendConfirmationResponse('NO');
+                } else if (e.key === 'Escape') {
+                    closeConfirmationModal();
+                }
+            }
+        });
+        
+        // 모바일 터치 피드백
+        document.querySelectorAll('.nav-button, .confirmation-button').forEach(element => {
+            element.addEventListener('touchstart', function() {
+                this.style.transform = 'scale(0.95)';
+            });
+            
+            element.addEventListener('touchend', function() {
+                setTimeout(() => {
+                    this.style.transform = '';
+                }, 100);
+            });
+        });
+        
+        // 페이지 로딩시 초기화
+        window.addEventListener('load', function() {
+            checkSession();
+            
+            // 주기적 세션 확인 (5분마다)
+            setInterval(checkSession, 5 * 60 * 1000);
+            
+            // 페이지 포커스시 세션 확인
+            window.addEventListener('focus', checkSession);
+        });
+        
+        // 페이지 언로드시 소켓 정리
+        window.addEventListener('beforeunload', function() {
+            socket.disconnect();
+        });
+    </script>
+</body>
+</html>
